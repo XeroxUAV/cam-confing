@@ -12,6 +12,7 @@ port = 8080
 public_host = ""
 rtsp_port = 8554
 webrtc_http_port = 8889
+hls_http_port = 8888
 stream_path = "cam"
 
 [stream]
@@ -19,3 +20,4 @@ resolution = "960x600"
 fps_hz = 30
 bitrate_kbps = 2000
 encoder_kind = "software_x264"
+rtsp_transport = "udp"

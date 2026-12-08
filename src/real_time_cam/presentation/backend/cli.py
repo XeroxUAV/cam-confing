@@ -7,6 +7,7 @@ from pathlib import Path
 
 import uvicorn
 
+from real_time_cam.application.camera_hub import CameraControlHub
 from real_time_cam.application.config_service import ConfigService
 from real_time_cam.domain.constants import (
     DEFAULT_BACKEND_CONFIG_RELATIVE_PATH,
@@ -43,6 +44,16 @@ def build_argument_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Optional HTTP port override (defaults to [server].port in TOML).",
+    )
+    parser.add_argument(
+        "--no-discovery",
+        action="store_true",
+        help="Disable UDP LAN discovery (set --gcs-host explicitly on the Pi).",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Simulate camera status for UI testing; this does not generate video.",
     )
     parser.add_argument(
         "--check-config",
@@ -96,7 +107,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
 
-    app = create_backend_app(config_service=service)
+    app = create_backend_app(
+        config_service=service,
+        camera_hub=CameraControlHub(
+            initial_config=service.get_stream_config(), demo_mode=args.demo
+        ),
+        enable_lan_discovery=not args.no_discovery and not args.demo,
+        advertised_http_port=bind_port,
+    )
     uvicorn.run(app, host=bind_host, port=bind_port)
     return 0
 

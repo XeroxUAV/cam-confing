@@ -4,11 +4,13 @@ import shlex
 from dataclasses import dataclass
 from typing import Final
 
+from real_time_cam.domain.camera_control import POST_ENCODE_QUEUE_BUFFERS
 from real_time_cam.domain.constants import (
     CAMERA_RAW_PIXEL_FORMAT,
     DEFAULT_CAMERA_DEVICE_PATH,
     MAX_CAPTURE_QUEUE_BUFFERS,
     RTSP_SINK_LATENCY_MS,
+    RTSP_SINK_RTX_TIME_MS,
 )
 from real_time_cam.domain.entities import RtspPublishEndpoint, StreamConfig
 from real_time_cam.domain.ports import EncoderLookupPort
@@ -48,6 +50,8 @@ def build_camera_capture_tokens(source: CameraSourceSpec) -> tuple[str, ...]:
         "!",
         "queue",
         f"max-size-buffers={MAX_CAPTURE_QUEUE_BUFFERS}",
+        "max-size-bytes=0",
+        "max-size-time=0",
         "leaky=downstream",
     )
 
@@ -62,10 +66,17 @@ def build_rtsp_push_command(
     capture_tokens = build_camera_capture_tokens(source)
     encoder_tokens = encoder.build_encoder_tokens(source.config)
     sink_tokens = (
+        "queue",
+        f"max-size-buffers={POST_ENCODE_QUEUE_BUFFERS}",
+        "max-size-bytes=0",
+        "max-size-time=0",
+        "leaky=downstream",
+        "!",
         "rtspclientsink",
         f"location={endpoint.build_rtsp_url()}",
-        "protocols=tcp",
+        f"protocols={source.config.rtsp_transport.value}",
         f"latency={RTSP_SINK_LATENCY_MS}",
+        f"rtx-time={RTSP_SINK_RTX_TIME_MS}",
     )
     return (
         GST_LAUNCH_BINARY,

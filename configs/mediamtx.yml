@@ -9,7 +9,7 @@ logDestinations: [stdout]
 
 readTimeout: 10s
 writeTimeout: 10s
-writeQueueSize: 512
+writeQueueSize: 128
 
 # Disable unused streaming protocols to keep laptop ports minimal and clean
 api: false
@@ -65,3 +65,13 @@ paths:
   cam:
     source: publisher
     overridePublisher: true
+    # Start demand for a direct RTSP/WHEP reader even when the web page is closed.
+    # Run MediaMTX from this project's root after `uv sync` (uv must be on PATH).
+    # Set XEROX_CAM_BACKEND_WS if the backend is not at localhost:8080.
+    runOnDemand: uv run --no-sync xerox-cam-reader
+    runOnDemandRestart: true
+    runOnDemandStartTimeout: 20s
+    runOnDemandCloseAfter: 3s
+    # Also keep an existing stream alive if a reader joins while the page is open.
+    runOnRead: uv run --no-sync xerox-cam-reader
+    runOnReadRestart: true

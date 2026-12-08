@@ -5,22 +5,26 @@ build-backend = "hatchling.build"
 [project]
 name = "real-time-cam"
 version = "0.1.0"
-description = "Web-based low-latency camera configurator for XeroxUAV Ground Control Station"
+description = "Standalone on-demand low-latency camera streaming and configuration for XeroxUAV"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "tomli-w>=1.1.0",
     "uvicorn>=0.34.0",
+    "websockets>=13.0",
 ]
 
 [project.scripts]
+xerox-cam-agent = "real_time_cam.presentation.pi_agent.agent_cli:main"
 xerox-cam-backend = "real_time_cam.presentation.backend.cli:main"
 xerox-cam-benchmark = "real_time_cam.presentation.pi_agent.benchmark_cli:main"
+xerox-cam-reader = "real_time_cam.presentation.backend.reader_cli:main"
 xerox-cam-push = "real_time_cam.presentation.pi_agent.push_cli:main"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "httpx2>=2.16.0",
     "pytest>=8.3.0",
     "pytest-cov>=6.0.0",

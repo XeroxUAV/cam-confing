@@ -9,6 +9,7 @@ from real_time_cam.domain.constants import (
     DEFAULT_BACKEND_HTTP_PORT,
     DEFAULT_BITRATE_KBPS,
     DEFAULT_FPS_HZ,
+    DEFAULT_MEDIAMTX_HLS_HTTP_PORT,
     DEFAULT_MEDIAMTX_RTSP_PORT,
     DEFAULT_MEDIAMTX_WEBRTC_HTTP_PORT,
     DEFAULT_STREAM_PATH,
@@ -21,11 +22,13 @@ from real_time_cam.domain.constants import (
 )
 from real_time_cam.domain.entities import (
     DEFAULT_ENCODER_KIND,
+    DEFAULT_RTSP_TRANSPORT,
     RESOLUTION_960X600,
     BackendRuntimeConfig,
     BackendServerSettings,
     EncoderKind,
     MediaMtxSettings,
+    RtspTransport,
     StreamConfig,
     parse_frame_resolution,
 )
@@ -65,6 +68,9 @@ class MediaMtxSectionSchema(BaseModel):
         ge=MIN_VALID_PORT,
         le=MAX_VALID_PORT,
     )
+    hls_http_port: int = Field(
+        default=DEFAULT_MEDIAMTX_HLS_HTTP_PORT, ge=MIN_VALID_PORT, le=MAX_VALID_PORT
+    )
     stream_path: str = Field(default=DEFAULT_STREAM_PATH, min_length=1)
 
     def to_domain(self) -> MediaMtxSettings:
@@ -73,6 +79,7 @@ class MediaMtxSectionSchema(BaseModel):
             public_host=self.public_host,
             rtsp_port=self.rtsp_port,
             webrtc_http_port=self.webrtc_http_port,
+            hls_http_port=self.hls_http_port,
             stream_path=self.stream_path,
         )
 
@@ -90,6 +97,7 @@ class StreamSectionSchema(BaseModel):
         le=MAX_BITRATE_KBPS,
     )
     encoder_kind: EncoderKind = Field(default=DEFAULT_ENCODER_KIND)
+    rtsp_transport: RtspTransport = Field(default=DEFAULT_RTSP_TRANSPORT)
 
     @field_validator("resolution")
     @classmethod
@@ -116,6 +124,7 @@ class StreamSectionSchema(BaseModel):
             fps_hz=self.fps_hz,
             bitrate_kbps=self.bitrate_kbps,
             encoder_kind=self.encoder_kind,
+            rtsp_transport=self.rtsp_transport,
         )
 
     @classmethod
@@ -126,6 +135,7 @@ class StreamSectionSchema(BaseModel):
             fps_hz=stream.fps_hz,
             bitrate_kbps=stream.bitrate_kbps,
             encoder_kind=stream.encoder_kind,
+            rtsp_transport=stream.rtsp_transport,
         )
 
 
@@ -158,6 +168,7 @@ class BackendConfigFileSchema(BaseModel):
                 public_host=config.mediamtx.public_host,
                 rtsp_port=config.mediamtx.rtsp_port,
                 webrtc_http_port=config.mediamtx.webrtc_http_port,
+                hls_http_port=config.mediamtx.hls_http_port,
                 stream_path=config.mediamtx.get_clean_stream_path(),
             ),
             stream=StreamSectionSchema.from_domain(config.stream),

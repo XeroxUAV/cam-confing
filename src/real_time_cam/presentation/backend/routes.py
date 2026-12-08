@@ -2,10 +2,12 @@
 
 from typing import Final
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 
+from real_time_cam.application.camera_hub import CameraControlHub
 from real_time_cam.application.config_service import ConfigService
 from real_time_cam.domain.errors import ConfigPersistenceError, InvalidStreamConfigError
+from real_time_cam.presentation.backend.origin import enforce_http_origin
 from real_time_cam.presentation.backend.schemas import (
     ClientBootstrapDto,
     HealthResponseDto,
@@ -15,8 +17,16 @@ from real_time_cam.presentation.backend.schemas import (
 API_V1_PREFIX: Final[str] = "/api/v1"
 
 
-def build_api_router(config_service: ConfigService) -> APIRouter:
-    """Create ``/api/v1`` router wired to ``config_service`` via closure DI."""
+def build_api_router(
+    config_service: ConfigService,
+    camera_hub: CameraControlHub | None = None,
+) -> APIRouter:
+    """Create ``/api/v1`` router wired to ``config_service`` via closure DI.
+
+    When ``camera_hub`` is provided, stream-config writes are applied
+    **live** to the Pi agent (restarting GStreamer with the new quality)
+    in addition to being persisted to TOML.
+    """
     router = APIRouter(prefix=API_V1_PREFIX, tags=["configuration"])
 
     @router.get("/health")
@@ -25,9 +35,15 @@ def build_api_router(config_service: ConfigService) -> APIRouter:
         return HealthResponseDto()
 
     @router.get("/config")
-    async def get_bootstrap_config() -> ClientBootstrapDto:
+    async def get_bootstrap_config(request: Request) -> ClientBootstrapDto:
         """Return MediaMTX playback settings, active stream config, and bounds."""
-        return ClientBootstrapDto.from_domain(config_service.get_runtime_config())
+        scheme = request.url.scheme or "http"
+        host_header = request.headers.get("host", "")
+        return ClientBootstrapDto.from_domain(
+            config_service.get_runtime_config(),
+            request_host=host_header,
+            scheme=scheme,
+        )
 
     @router.get("/config/stream")
     async def get_stream_config() -> StreamConfigDto:
@@ -35,17 +51,22 @@ def build_api_router(config_service: ConfigService) -> APIRouter:
         return StreamConfigDto.from_domain(config_service.get_stream_config())
 
     @router.put("/config/stream")
-    async def put_stream_config(payload: StreamConfigDto) -> StreamConfigDto:
-        """Validate and persist updated camera stream encoding settings."""
+    async def put_stream_config(
+        payload: StreamConfigDto, request: Request
+    ) -> StreamConfigDto:
+        """Validate, persist, and **live-apply** updated stream settings."""
+        enforce_http_origin(request)
         _apply_or_raise_http_error(
             config_service=config_service,
             payload=payload,
         )
+        _sync_camera_hub(camera_hub, config_service)
         return StreamConfigDto.from_domain(config_service.get_stream_config())
 
     @router.post("/config/stream/reset")
-    async def reset_stream_config() -> StreamConfigDto:
+    async def reset_stream_config(request: Request) -> StreamConfigDto:
         """Restore stream encoding settings to default ``960x600 @ 30 Hz``."""
+        enforce_http_origin(request)
         try:
             config_service.reset_stream_to_default()
         except ConfigPersistenceError as exc:
@@ -53,9 +74,15 @@ def build_api_router(config_service: ConfigService) -> APIRouter:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=str(exc),
             ) from exc
+        _sync_camera_hub(camera_hub, config_service)
         return StreamConfigDto.from_domain(config_service.get_stream_config())
 
     return router
+
+
+def _sync_camera_hub(hub: CameraControlHub | None, service: ConfigService) -> None:
+    if hub is not None:
+        hub.update_config(service.get_stream_config())
 
 
 def _apply_or_raise_http_error(

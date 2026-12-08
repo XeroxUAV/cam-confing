@@ -7,11 +7,15 @@ on:
   pull_request:
     branches:
       - main
+      - master
 
 jobs:
   quality-and-tests:
     name: Lint, Typecheck & Unit Tests
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,11 +25,11 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install Python 3.13
-        run: uv python install 3.13
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
 
       - name: Sync dependencies from lockfile
-        run: uv sync --locked --dev
+        run: uv sync --locked --dev --python ${{ matrix.python-version }}
 
       - name: Verify code formatting (ruff format)
         run: uv run ruff format --check .

@@ -9,6 +9,7 @@ from real_time_cam.domain.constants import (
     DEFAULT_BACKEND_HTTP_PORT,
     DEFAULT_BITRATE_KBPS,
     DEFAULT_FPS_HZ,
+    DEFAULT_MEDIAMTX_HLS_HTTP_PORT,
     DEFAULT_MEDIAMTX_RTSP_PORT,
     DEFAULT_MEDIAMTX_WEBRTC_HTTP_PORT,
     DEFAULT_STREAM_PATH,
@@ -36,7 +37,15 @@ class EncoderKind(StrEnum):
     HARDWARE_V4L2 = "hardware_v4l2"
 
 
+class RtspTransport(StrEnum):
+    """RTSP lower-layer transport protocol between Raspberry Pi and MediaMTX."""
+
+    UDP = "udp"
+    TCP = "tcp"
+
+
 DEFAULT_ENCODER_KIND: Final[EncoderKind] = EncoderKind.SOFTWARE_X264
+DEFAULT_RTSP_TRANSPORT: Final[RtspTransport] = RtspTransport.UDP
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,12 +104,14 @@ class StreamConfig:
         fps_hz: Target output frame rate in Hertz (frames per second).
         bitrate_kbps: Target H.264 encoder bitrate in kilobits per second.
         encoder_kind: Selected H.264 encoder strategy.
+        rtsp_transport: RTSP transport (``udp`` is low-latency, ``tcp`` reliable).
     """
 
     resolution: FrameResolution = RESOLUTION_960X600
     fps_hz: int = DEFAULT_FPS_HZ
     bitrate_kbps: int = DEFAULT_BITRATE_KBPS
     encoder_kind: EncoderKind = DEFAULT_ENCODER_KIND
+    rtsp_transport: RtspTransport = DEFAULT_RTSP_TRANSPORT
 
     def __post_init__(self) -> None:
         """Enforce Arducam B0495 resolution and safe streaming bounds."""
@@ -145,6 +156,14 @@ def _validate_required_host(host: str, field_label: str) -> None:
         raise InvalidEndpointError(msg)
 
 
+def _format_url_host(host: str) -> str:
+    """Bracket IPv6 literals in URL authorities; leave IPv4 and names unchanged."""
+    cleaned = host.strip()
+    if ":" in cleaned and not cleaned.startswith("["):
+        return f"[{cleaned}]"
+    return cleaned
+
+
 def _validate_port_number(port: int, field_label: str) -> None:
     """Ensure a TCP/UDP port number lies within ``[1, 65535]``."""
     if not (MIN_VALID_PORT <= port <= MAX_VALID_PORT):
@@ -178,7 +197,7 @@ class RtspPublishEndpoint:
         """Format full ``rtsp://host:port/path`` URL."""
         cleaned_host = self.host.strip()
         cleaned_path = self.stream_path.strip().strip("/")
-        return f"rtsp://{cleaned_host}:{self.port}/{cleaned_path}"
+        return f"rtsp://{_format_url_host(cleaned_host)}:{self.port}/{cleaned_path}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +228,7 @@ class MediaMtxSettings:
     public_host: str = ""
     rtsp_port: int = DEFAULT_MEDIAMTX_RTSP_PORT
     webrtc_http_port: int = DEFAULT_MEDIAMTX_WEBRTC_HTTP_PORT
+    hls_http_port: int = DEFAULT_MEDIAMTX_HLS_HTTP_PORT
     stream_path: str = DEFAULT_STREAM_PATH
 
     def __post_init__(self) -> None:
@@ -217,6 +237,7 @@ class MediaMtxSettings:
             _validate_required_host(self.public_host, "MediaMTX public_host")
         _validate_port_number(self.rtsp_port, "MediaMTX rtsp_port")
         _validate_port_number(self.webrtc_http_port, "MediaMTX webrtc_http_port")
+        _validate_port_number(self.hls_http_port, "MediaMTX hls_http_port")
         if not self.get_clean_stream_path():
             msg = "MediaMTX stream_path must not be empty."
             raise InvalidEndpointError(msg)
@@ -228,6 +249,22 @@ class MediaMtxSettings:
     def build_whep_path(self) -> str:
         """Return normalized WHEP HTTP path such as ``"/cam/whep"``."""
         return f"/{self.get_clean_stream_path()}/whep"
+
+    def build_hls_path(self) -> str:
+        """Return normalized HLS playlist path such as ``"/cam/index.m3u8"``."""
+        return f"/{self.get_clean_stream_path()}/index.m3u8"
+
+    def build_rtsp_url(self, host: str) -> str:
+        """Format full ``rtsp://host:port/path`` URL for display / VLC / FFmpeg."""
+        return f"rtsp://{_format_url_host(host)}:{self.rtsp_port}/{self.get_clean_stream_path()}"
+
+    def build_whep_url(self, host: str, scheme: str = "http") -> str:
+        """Format full WHEP URL for browser playback."""
+        return f"{scheme}://{_format_url_host(host)}:{self.webrtc_http_port}{self.build_whep_path()}"
+
+    def build_hls_url(self, host: str, scheme: str = "http") -> str:
+        """Format full HLS URL for fallback playback."""
+        return f"{scheme}://{_format_url_host(host)}:{self.hls_http_port}{self.build_hls_path()}"
 
 
 @dataclass(frozen=True, slots=True)
